@@ -1,3 +1,11 @@
+# 1.5.1 (unreleased)
+
+* Documentation:
+	* New: The Compunet Reborn talk given at Commodore Users Europe on
+	  26 September 2026 is in docs/talks/, as the deck that was presented
+	  (PowerPoint, embedded video included) and a PDF for reading on GitHub.
+	  The README's documentation list links to it.
+
 # 1.5.0 (2026-08-31)
 
 * Website:
