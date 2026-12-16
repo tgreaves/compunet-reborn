@@ -13,6 +13,12 @@
 	  message itself.
 	* Fixed: A contact message refused for a missing field came back with
 	  everything that had been typed cleared.  It is kept now.
+	* Fixed: The website always ran in Flask's debug mode, so an error showed the
+	  visitor a traceback of the site's code and offered a debugging console,
+	  guarded by a PIN printed in the site's own log.  Debug mode is now off
+	  unless WEBSITE_DEBUG=1 is set, which is for local development only.
+	  Operators: edits to app.py or the templates now need a website restart
+	  to take effect.
 * Documentation:
 	* New: The Compunet Reborn talk given at Commodore Users Europe on
 	  26 September 2026 is in docs/talks/, as the deck that was presented

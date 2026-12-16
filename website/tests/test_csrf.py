@@ -104,6 +104,18 @@ class StateChangingRoutesAreNotReachableByGet(unittest.TestCase):
         self.assertEqual(405, self.c.get('/logout').status_code)
 
 
+class TheDebuggerIsOffByDefault(unittest.TestCase):
+    """It was hardcoded on, so the public site offered a traceback and a browser
+    console to anyone who could make it fail. Nothing breaks when it is on, which
+    is exactly why it needs a test."""
+
+    def test_debug_is_off_unless_asked_for(self):
+        if os.environ.get('WEBSITE_DEBUG'):
+            self.skipTest('WEBSITE_DEBUG is set in this environment')
+        self.assertFalse(site.WEBSITE_DEBUG)
+        self.assertFalse(site.app.debug)
+
+
 class TheCookiePolicyIsStated(unittest.TestCase):
     """Set explicitly rather than inherited from whatever the browser defaults
     to this year."""

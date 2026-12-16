@@ -1804,5 +1804,14 @@ def reset_password(token):
 # Main
 # ============================================================
 
+# ⚠ Debug mode is OFF unless WEBSITE_DEBUG asks for it. It was hardcoded on, so
+# the public site ran Werkzeug's interactive debugger: an unhandled error showed
+# a traceback with source and local variables to whoever caused it, and offered
+# a Python console in the browser behind nothing but a PIN — which the site
+# printed to its own log at every start. It also turns on the reloader, which is
+# why edits to app.py used to go live without a restart; they no longer do (see
+# WEBSITE_DEBUG in .env.example).
+WEBSITE_DEBUG = config.get('WEBSITE_DEBUG', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=6464, debug=True)
+    app.run(host='0.0.0.0', port=6464, debug=WEBSITE_DEBUG)

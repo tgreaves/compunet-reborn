@@ -108,7 +108,11 @@ era C64 does not). If a task appears to require a C64 feature, STOP and raise it
 ## Server Rules
 
 1. The server must ALWAYS be restarted after any change to server Python code. It does not hot-reload. Use `./server.sh restart`. Content files (SEQ frames, directory JSON files, adverts.json) in `server/data/` are re-read on each request and do not require a restart.
-2. **On Windows `./server.sh` does not work** — see *Running the server locally* in [REQUIREMENTS.md](REQUIREMENTS.md) for the PowerShell equivalent. Do not run `compunet_server.py` directly without loading `.env` first: the server starts fine and silently serves the **wrong content tree**, because `COMPUNET_CONTENT_DIR` lives in `.env` and `server.sh` is what loads it.
+2. **The website does not hot-reload either.** Restart it after any change to `website/app.py`
+   or a template: `./website.sh restart`, or under Docker `docker compose restart compunet-web`.
+   It used to reload itself only because it ran in Flask debug mode, which put the interactive
+   debugger on the public site; `WEBSITE_DEBUG=1` brings both back, for a local checkout only.
+3. **On Windows `./server.sh` does not work** — see *Running the server locally* in [REQUIREMENTS.md](REQUIREMENTS.md) for the PowerShell equivalent. Do not run `compunet_server.py` directly without loading `.env` first: the server starts fine and silently serves the **wrong content tree**, because `COMPUNET_CONTENT_DIR` lives in `.env` and `server.sh` is what loads it.
 
 ## Audit Rules
 
