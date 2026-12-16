@@ -1,4 +1,4 @@
-# 1.5.1 (unreleased)
+# 1.5.1 (2026-12-16)
 
 * Website:
 	* New: The contact form is protected against spam.  It shows a Cloudflare
