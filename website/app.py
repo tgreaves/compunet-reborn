@@ -459,26 +459,173 @@ def news_item(slug):
     return redirect(url_for('news'))
 
 
+# ============================================================
+# Contact form
+#
+# Every message is an email to admin@compunet.live, so every bot that gets
+# through is spam in a real inbox. CSRF already turns away the crudest bots (it
+# refused 126 in three months); the ones that remained fetched the page first,
+# held its cookie and posted about 190 times between September and December 2026.
+# Four checks stand between them and the inbox, cheapest first:
+#
+#   1. a honeypot field people never see and bots fill in
+#   2. a minimum time between the form being shown and being sent
+#   3. a cap on messages sent per visitor address per hour
+#   4. Cloudflare Turnstile, checked with Cloudflare before anything is sent
+#
+# The first two answer with the ordinary "Message sent!" and send nothing, so a
+# bot learns nothing from its failure. A person can only trip them by filling in
+# a field they cannot see, or by sending within seconds of the page appearing.
+# The last two tell the visitor plainly and keep what they typed: a person can
+# genuinely meet either.
+#
+# ⚠ Turnstile FAILS CLOSED once configured: if Cloudflare cannot be reached the
+# message is not sent. Unconfigured (no keys — a local checkout, the tests) it is
+# skipped altogether, as _send_email skips Postmark without a key; the startup
+# warning below is the only sign of that, so production must set both keys.
+# ============================================================
+
+CONTACT_TO = 'admin@compunet.live'
+CONTACT_HONEYPOT_FIELD = 'website'
+CONTACT_MIN_SECONDS = 3
+CONTACT_MAX_PER_HOUR = 3
+
+TURNSTILE_SITE_KEY = config.get('TURNSTILE_SITE_KEY', '').strip()
+TURNSTILE_SECRET_KEY = config.get('TURNSTILE_SECRET_KEY', '').strip()
+TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+if not (TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY):
+    app.logger.warning('TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY not set — the '
+                       'contact form is not protected by Turnstile')
+
+# Visitor address -> times of messages actually sent. In memory, so a restart
+# forgets it; that only ever errs towards letting a message through.
+# ⚠ Locked: the development server Flask runs here is threaded.
+_contact_sent = {}
+_contact_sent_lock = threading.Lock()
+
+
+def _turnstile_enabled():
+    return bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)
+
+
+def _turnstile_verify(token, ip):
+    """Ask Cloudflare whether the widget's token is genuine.
+
+    Returns 'ok', 'failed' (no token, or Cloudflare said no) or 'unavailable'
+    (Cloudflare could not be asked). Tokens are single-use and expire after five
+    minutes, so a resubmitted page needs the widget to run again.
+    """
+    if not token:
+        return 'failed'
+    try:
+        resp = requests.post(TURNSTILE_VERIFY_URL, timeout=10, data={
+            'secret': TURNSTILE_SECRET_KEY, 'response': token, 'remoteip': ip})
+        result = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        app.logger.warning('Turnstile verification could not be made: %s', e)
+        return 'unavailable'
+    if result.get('success'):
+        return 'ok'
+    app.logger.info('Turnstile refused a contact message from %s: %s',
+                    ip, result.get('error-codes'))
+    return 'failed'
+
+
+def _contact_recently_sent(ip, now):
+    """How many messages this address has sent in the last hour."""
+    with _contact_sent_lock:
+        times = [t for t in _contact_sent.get(ip, []) if now - t < 3600]
+        if times:
+            _contact_sent[ip] = times
+        else:
+            _contact_sent.pop(ip, None)
+        return len(times)
+
+
+def _contact_record_sent(ip, now):
+    with _contact_sent_lock:
+        _contact_sent.setdefault(ip, []).append(now)
+
+
+def _contact_page(form=None):
+    # The clock for check 2 starts the first time the form is shown and is NOT
+    # restarted when it comes back with an error, so correcting one field is
+    # never "too fast".
+    session.setdefault('contact_shown', time.time())
+    return render_template('contact.html', form=form or {},
+                           honeypot_field=CONTACT_HONEYPOT_FIELD,
+                           turnstile_site_key=(TURNSTILE_SITE_KEY
+                                               if _turnstile_enabled() else ''))
+
+
+def _contact_done():
+    """The reply to a message sent, and to one silently discarded."""
+    session.pop('contact_shown', None)
+    flash('Message sent! We\'ll get back to you soon.', 'success')
+    return _contact_page()
+
+
 @app.route('/contact', methods=['GET', 'POST'])
 def contact():
     if request.method == 'GET':
-        return render_template('contact.html')
+        return _contact_page()
 
     name = request.form.get('name', '').strip()
     email = request.form.get('email', '').strip()
     message = request.form.get('message', '').strip()
+    form = {'name': name, 'email': email, 'message': message}
+    ip = _client_ip()
+    now = time.time()
+    who = {'user': session.get('user_id'), 'ip': ip,
+           'name': name[:100], 'email': email[:254]}
+
+    def refused(reason):
+        _audit_event('contact_message_refused', reason=reason, **who)
+
+    # 1 and 2: discarded without saying so.
+    if request.form.get(CONTACT_HONEYPOT_FIELD, '').strip():
+        refused('honeypot')
+        return _contact_done()
+    shown = session.get('contact_shown')
+    if not isinstance(shown, (int, float)) or now - shown < CONTACT_MIN_SECONDS:
+        refused('too_fast')
+        return _contact_done()
 
     if not name or not email or not message:
         flash('Please fill in all fields.', 'error')
-        return render_template('contact.html')
+        return _contact_page(form)
 
-    _send_email(
-        to='admin@compunet.live',
+    # 3 and 4: refused openly, keeping what was typed.
+    if _contact_recently_sent(ip, now) >= CONTACT_MAX_PER_HOUR:
+        refused('rate_limited')
+        flash('You have sent several messages in the last hour. Please try again '
+              'later.', 'error')
+        return _contact_page(form)
+    if _turnstile_enabled():
+        verdict = _turnstile_verify(request.form.get('cf-turnstile-response', ''), ip)
+        if verdict == 'unavailable':
+            refused('captcha_unavailable')
+            flash('Your message could not be checked just now, so it has not been '
+                  'sent. Please try again in a minute.', 'error')
+            return _contact_page(form)
+        if verdict != 'ok':
+            refused('captcha_failed')
+            flash('Please complete the check above the SEND button, then send '
+                  'again.', 'error')
+            return _contact_page(form)
+
+    delivered = _send_email(
+        to=CONTACT_TO,
         subject=f'Compunet Reborn — Contact from {name}',
         body_text=f'From: {name} <{email}>\n\n{message}',
     )
-    flash('Message sent! We\'ll get back to you soon.', 'success')
-    return render_template('contact.html')
+    _contact_record_sent(ip, now)
+    # Name and address only. The message itself is in the email, and an audit
+    # log an admin reads in a browser is no place for whatever a stranger wrote.
+    _audit_event('contact_message_sent', delivered=delivered,
+                 length=len(message), **who)
+    return _contact_done()
 
 
 # ============================================================

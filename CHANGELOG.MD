@@ -1,5 +1,18 @@
 # 1.5.1 (unreleased)
 
+* Website:
+	* New: The contact form is protected against spam.  It shows a Cloudflare
+	  Turnstile check above SEND, which most visitors pass without doing
+	  anything, and an address can send at most three messages an hour.
+	  Automated submissions that fill in a hidden field, or send within seconds
+	  of the page loading, are discarded.  Operators enable Turnstile with
+	  TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY (see .env.example); without
+	  them the form works as before, minus that check.
+	* New: Sent and refused contact messages are recorded in the audit log, under
+	  the new `contact` kind, with the sender's name and address but never the
+	  message itself.
+	* Fixed: A contact message refused for a missing field came back with
+	  everything that had been typed cleared.  It is kept now.
 * Documentation:
 	* New: The Compunet Reborn talk given at Commodore Users Europe on
 	  26 September 2026 is in docs/talks/, as the deck that was presented

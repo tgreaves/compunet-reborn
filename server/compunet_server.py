@@ -95,8 +95,8 @@ AUDIT_LOG_PATH = os.path.join(os.path.dirname(__file__), 'data', 'audit.jsonl')
 #: `kind` exists so the viewer can separate the signal from the volume: `browse` is
 #: every page view from three surfaces and dominates the log, while `admin` is the
 #: handful of events anyone auditing actually wants.
-AUDIT_KINDS = ('content', 'mail', 'session', 'admin', 'partyline', 'browse',
-               'operational')
+AUDIT_KINDS = ('content', 'mail', 'session', 'admin', 'partyline', 'contact',
+               'browse', 'operational')
 
 AUDIT_EVENTS = {
     # Reading. High volume, deliberately its own kind so it can be excluded.
@@ -143,6 +143,10 @@ AUDIT_EVENTS = {
     'partyline_kicked':     'partyline',
     'partyline_banned':     'partyline',
     'partyline_unbanned':   'partyline',
+
+    # The website's contact form. Recorded by the website through POST /api/audit.
+    'contact_message_sent':    'contact',
+    'contact_message_refused': 'contact',
 
     # Server faults, not user actions. No `user`.
     'missing_frame':        'operational',

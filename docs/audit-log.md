@@ -173,6 +173,7 @@ wants.
 | `session` | Connecting, authenticating, accounts |
 | `admin` | Administrative action. The events an audit log exists for |
 | `partyline` | Chat, including moderation |
+| `contact` | The website's contact form, sent or refused as spam |
 | `operational` | Server faults, not user actions. No `user` |
 
 ### Every event
@@ -223,6 +224,11 @@ wants.
 - `partyline_kicked`
 - `partyline_unbanned`
 
+### `contact`
+
+- `contact_message_refused`
+- `contact_message_sent`
+
 ### `browse`
 
 - `mail_opened`
@@ -262,6 +268,21 @@ is created.
 
 **Declined downloads are not recorded.** `page_downloaded` fires when the user
 accepts and the bytes are handed over. A decline means they obtained nothing.
+
+**`contact_message_sent` / `contact_message_refused`** come from the website's
+contact form and carry the sender's `name` and `email` as typed, plus `user` when
+they were signed in. **Never the message itself** — that is in the email, and a
+stranger's text has no place in a log an admin reads in a browser. `sent` carries
+`delivered` (whether Postmark accepted it; false means the visitor was told it was
+sent but nothing arrived) and `length`. `refused` carries `reason`:
+
+| `reason` | Meaning | What the visitor saw |
+|---|---|---|
+| `honeypot` | The hidden field was filled in | "Message sent!" — nothing was |
+| `too_fast` | Sent under three seconds after the form appeared, or with no record of it being shown | "Message sent!" — nothing was |
+| `rate_limited` | That address had already sent three messages in the hour | Told to try later |
+| `captcha_failed` | No Turnstile token, or Cloudflare rejected it | Asked to complete the check |
+| `captcha_unavailable` | Cloudflare could not be reached; the form fails closed | Asked to try again shortly |
 
 **Website browsing is not recorded.** Reading a page *on the service* is
 `page_read`; browsing the website around it is not audited.
